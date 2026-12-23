@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>صالون مراكش - نظام الحضور والانصراف</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <style>
+    :root {
+      --primary: #ec4899;
+      --primary-dark: #db2777;
+      --primary-light: #fdf2f8;
+      --secondary: #f472b6;
+      --bg: #fff9fc;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #fce7f3;
+      --success: #10b981;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: 'Cairo', sans-serif; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 60px; }
+    .topbar {
+      background: var(--card); border-bottom: 2px solid var(--border); padding: 12px 18px;
+      display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 50;
+      box-shadow: 0 2px 10px rgba(236, 72, 153, 0.08);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 40px; height: 40px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800;
+    }
+    .brand h1 { font-size: 18px; color: var(--primary-dark); line-height: 1.2; }
+    .brand p { font-size: 11px; color: var(--muted); }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; }
+    .badge-cloud { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+    .badge-local { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+    .badge-gps { background: var(--primary-light); color: var(--primary-dark); border: 1px solid var(--border); }
+    .btn {
+      border: none; border-radius: 12px; padding: 10px 16px; font-size: 14px; font-weight: 700; cursor: pointer;
+      transition: all 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-outline { background: #fff; color: var(--primary-dark); border: 1.5px solid var(--primary); }
+    .btn-outline:hover { background: var(--primary-light); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-warning { background: var(--warning); color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .container { max-width: 920px; margin: 18px auto; padding: 0 14px; }
+    .card {
+      background: var(--card); border: 1.5px solid var(--border); border-radius: 18px;
+      padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 16px rgba(236, 72, 153, 0.05);
+    }
+    .card-title { font-size: 16px; font-weight: 800; color: var(--primary-dark); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 5px; color: var(--text); }
+    input, select, textarea {
+      width: 100%; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--border);
+      background: #fff; font-size: 14px; color: var(--text); outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 640px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    .action-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .big-btn { padding: 16px; font-size: 16px; border-radius: 14px; }
+    .progress-wrap { background: var(--primary-light); border-radius: 999px; height: 14px; overflow: hidden; margin: 12px 0 6px; border: 1px solid var(--border); }
+    .progress-bar { height: 100%; background: linear-gradient(90deg, var(--primary), var(--secondary)); width: 0%; transition: width 0.5s; }
+    .status-box { background: var(--primary-light); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; margin-top: 12px; font-size: 14px; }
+    .stat-card { background: var(--primary-light); border: 1px solid var(--border); border-radius: 14px; padding: 12px; text-align: center; }
+    .stat-num { font-size: 22px; font-weight: 800; color: var(--primary-dark); }
+    .stat-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 14px; border-bottom: 1.5px solid var(--border); }
+    .tab-btn { background: #fff; color: var(--muted); border: 1.5px solid var(--border); padding: 8px 14px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+    th { background: var(--primary-light); color: var(--primary-dark); font-weight: 700; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+    .modal-bg.open { display: flex; }
+    .modal { background: #fff; border-radius: 20px; padding: 20px; width: 100%; max-width: 400px; border: 2px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,0.15); }
+    .footer-bar { text-align: center; margin-top: 26px; font-size: 12px; color: var(--muted); }
+    .eslam-link { background: transparent; border: 1px dashed var(--secondary); color: var(--primary-dark); padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1f2937; color: #fff; padding: 10px 20px; border-radius: 999px; font-size: 13px; font-weight: 700; z-index: 200; display: none; }
+    .hidden { display: none !important; }
+    .alert-box { padding: 12px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; margin-bottom: 12px; border: 1px solid var(--border); }
+    .tx-bonus { color: #059669; font-weight: 700; }
+    .tx-deduction { color: #dc2626; font-weight: 700; }
+    .tx-advance { color: #d97706; font-weight: 700; }
+    .section-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 8px; background: #fff; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">م</div>
+      <div>
+        <h1 id="ui-salon-name">صالون مراكش</h1>
+        <p id="ui-salon-subtitle">نظام تسجيل الحضور والانصراف</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="conn-badge" class="badge badge-local">● وضع محلي</span>
+      <button class="btn btn-outline btn-sm" id="btn-open-admin" onclick="openPinModal('admin')">الإدارة</button>
+      <button class="btn btn-primary btn-sm hidden" id="btn-back-home" onclick="showView('home')">العودة للرئيسية</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="view-home"><div id="employee-sections-container"></div></div>
+
+    <div id="view-admin" class="hidden">
+      <div class="card">
+        <div class="card-title">
+          <span>لوحة الإدارة - متابعة الموظفين</span>
+          <button class="btn btn-outline btn-sm" onclick="showView('home')">خروج</button>
+        </div>
+        <div class="tabs">
+          <button class="tab-btn active" onclick="switchAdminTab('today', this)">سجل اليوم</button>
+          <button class="tab-btn" onclick="switchAdminTab('tx', this)">الخصومات والسلف</button>
+          <button class="tab-btn" onclick="switchAdminTab('employees', this)">إدارة الموظفين</button>
+          <button class="tab-btn" onclick="switchAdminTab('archive', this)">الأرشيف</button>
+        </div>
+        <div id="admin-tab-today">
+          <div class="grid-3" style="margin-bottom:14px;">
+            <div class="stat-card"><div class="stat-num" id="stat-total-emp">0</div><div class="stat-label">إجمالي الموظفين</div></div>
+            <div class="stat-card"><div class="stat-num" id="stat-present">0</div><div class="stat-label">حاضرين الآن</div></div>
+            <div class="stat-card"><div class="stat-num" id="stat-done">0</div><div class="stat-label">انصرفوا اليوم</div></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+            <strong>سجل حضور اليوم (<span id="today-date-label"></span>)</strong>
+            <button class="btn btn-warning btn-sm" onclick="resetDayAndArchive()">تحديث اليوم (أرشفة وتصفير)</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>الموظف</th><th>الكود</th><th>الحضور</th><th>الانصراف</th><th>الحالة</th><th>إجراء سريع</th></tr></thead>
+              <tbody id="today-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="admin-tab-tx" class="hidden">
+          <div class="card" style="background:var(--primary-light);">
+            <div class="card-title">إضافة خصم / سلفة / مكافأة</div>
+            <div class="grid-2">
+              <div class="form-group"><label>الموظف</label><select id="tx-emp"></select></div>
+              <div class="form-group"><label>النوع</label><select id="tx-type"><option value="deduction">خصم</option><option value="advance">سلفة</option><option value="bonus">مكافأة</option></select></div>
+              <div class="form-group"><label>المبلغ (جنيه)</label><input type="number" id="tx-amount" placeholder="مثال: 100" /></div>
+              <div class="form-group"><label>السبب / ملاحظة</label><input type="text" id="tx-note" placeholder="مثال: تأخير أو سلفة شخصية" /></div>
+            </div>
+            <button class="btn btn-primary" onclick="addTransaction()">حفظ وتسميع للموظف</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>التاريخ</th><th>الموظف</th><th>النوع</th><th>المبلغ</th><th>الملاحظة</th><th>حذف</th></tr></thead>
+              <tbody id="tx-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="admin-tab-employees" class="hidden">
+          <div class="card" style="background:var(--primary-light);">
+            <div class="card-title">إضافة موظف جديد</div>
+            <div class="grid-3">
+              <div class="form-group"><label>الاسم</label><input type="text" id="new-emp-name" placeholder="مثال: أحمد علي" /></div>
+              <div class="form-group"><label>الكود</label><input type="text" id="new-emp-code" placeholder="مثال: 105" /></div>
+              <div class="form-group"><label>الوظيفة</label><input type="text" id="new-emp-role" placeholder="مثال: مصفف شعر" /></div>
+            </div>
+            <button class="btn btn-primary" onclick="addEmployee()">إضافة الموظف</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>الكود</th><th>الاسم</th><th>الوظيفة</th><th>حذف</th></tr></thead>
+              <tbody id="emp-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="admin-tab-archive" class="hidden">
+          <div class="form-group"><label>بحث في الأيام السابقة</label><input type="text" id="archive-search" placeholder="اكتب التاريخ أو اسم الموظف..." oninput="renderArchive()" /></div>
+          <div id="archive-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="view-eslam" class="hidden">
+      <div class="card">
+        <div class="card-title">
+          <span>لوحة تحكم إسلام (بدون كود)</span>
+          <button class="btn btn-outline btn-sm" onclick="showView('home')">خروج</button>
+        </div>
+        <div class="tabs">
+          <button class="tab-btn active" onclick="switchEslamTab('general', this)">الهوية والألوان</button>
+          <button class="tab-btn" onclick="switchEslamTab('rules', this)">الوقت و الـ GPS</button>
+          <button class="tab-btn" onclick="switchEslamTab('builder', this)">بناء وترتيب الصفحة</button>
+          <button class="tab-btn" onclick="switchEslamTab('security', this)">الأمان والنسخ</button>
+        </div>
+        <div id="eslam-tab-general">
+          <div class="grid-2">
+            <div class="form-group"><label>اسم الصالون</label><input type="text" id="cfg-name" /></div>
+            <div class="form-group"><label>العنوان الفرعي</label><input type="text" id="cfg-subtitle" /></div>
+            <div class="form-group"><label>نص زر الحضور</label><input type="text" id="cfg-checkin-text" /></div>
+            <div class="form-group"><label>نص زر الانصراف</label><input type="text" id="cfg-checkout-text" /></div>
+            <div class="form-group"><label>اللون الرئيسي</label><input type="color" id="cfg-primary" style="height:44px; padding:4px;" /></div>
+            <div class="form-group"><label>اللون الثانوي</label><input type="color" id="cfg-secondary" style="height:44px; padding:4px;" /></div>
+          </div>
+          <button class="btn btn-primary" onclick="saveSettings()">حفظ وتطبيق على كل الأجهزة</button>
+        </div>
+        <div id="eslam-tab-rules" class="hidden">
+          <div class="grid-2">
+            <div class="form-group"><label>عدد ساعات العمل قبل فتح الانصراف</label><input type="number" id="cfg-hours" min="1" max="24" /></div>
+            <div class="form-group"><label>وضع الاختبار السريع (5 ثواني)</label><select id="cfg-test-mode"><option value="false">إيقاف</option><option value="true">تشغيل</option></select></div>
+          </div>
+          <div class="form-group"><label>قفل GPS</label><select id="cfg-gps-enabled"><option value="false">غير مفعل</option><option value="true">مفعل</option></select></div>
+          <div class="grid-3">
+            <div class="form-group"><label>Latitude</label><input type="text" id="cfg-gps-lat" /></div>
+            <div class="form-group"><label>Longitude</label><input type="text" id="cfg-gps-lng" /></div>
+            <div class="form-group"><label>المسافة (متر)</label><input type="number" id="cfg-gps-radius" /></div>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn btn-outline" onclick="captureMyLocation()">التقاط موقعي الحالي</button>
+            <button class="btn btn-primary" onclick="saveSettings()">حفظ إعدادات الوقت والـ GPS</button>
+          </div>
+        </div>
+        <div id="eslam-tab-builder" class="hidden">
+          <div class="card" style="background:var(--primary-light);">
+            <div class="card-title" style="font-size:14px;" id="block-form-title">إضافة عنصر جديد لصفحة الموظفين</div>
+            <input type="hidden" id="edit-block-id" />
+            <div class="grid-2">
+              <div class="form-group"><label>النوع</label>
+                <select id="new-block-type" onchange="toggleBlockFields()">
+                  <option value="alert">شريط تنبيه</option>
+                  <option value="card">بطاقة نص</option>
+                  <option value="heading">عنوان كبير</option>
+                  <option value="paragraph">فقرة نصية</option>
+                  <option value="link">زر رابط</option>
+                  <option value="image">صورة</option>
+                  <option value="video">فيديو يوتيوب</option>
+                  <option value="contact">بيانات تواصل</option>
+                  <option value="divider">فاصل</option>
+                </select>
+              </div>
+              <div class="form-group" id="fld-title"><label>العنوان</label><input type="text" id="new-block-title" /></div>
+              <div class="form-group" id="fld-content"><label>المحتوى / الوصف</label><input type="text" id="new-block-content" /></div>
+              <div class="form-group" id="fld-url"><label>الرابط (URL)</label><input type="text" id="new-block-url" placeholder="https://..." /></div>
+              <div class="form-group" id="fld-sub"><label>سطر فرعي (اختياري)</label><input type="text" id="new-block-sub" /></div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" onclick="saveBlock()">حفظ العنصر</button>
+              <button class="btn btn-outline btn-sm" onclick="resetBlockForm()">عنصر جديد / إلغاء</button>
+            </div>
+          </div>
+          <div id="builder-sections-list"></div>
+        </div>
+        <div id="eslam-tab-security" class="hidden">
+          <div class="grid-2">
+            <div class="form-group"><label>باسورد الإدارة</label><input type="text" id="cfg-admin-pin" /></div>
+            <div class="form-group"><label>باسورد إسلام</label><input type="text" id="cfg-eslam-pin" /></div>
+          </div>
+          <button class="btn btn-primary" onclick="saveSettings()" style="margin-bottom:16px;">حفظ كلمات المرور</button>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn btn-outline" onclick="exportBackup()">تحميل نسخة JSON</button>
+            <label class="btn btn-outline" style="cursor:pointer;">استعادة نسخة JSON<input type="file" accept=".json" style="display:none;" onchange="importBackup(event)" /></label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer-bar"><button class="eslam-link" onclick="openPinModal('eslam')">إسلام</button></footer>
+
+  <div class="modal-bg" id="pin-modal">
+    <div class="modal">
+      <h3 id="pin-modal-title" style="color:var(--primary-dark); margin-bottom:10px;">إدخال كلمة المرور</h3>
+      <div class="form-group"><input type="password" id="pin-input" placeholder="اكتب الباسورد هنا..." onkeydown="if(event.key==='Enter') confirmPin()" /></div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="confirmPin()">دخول</button>
+        <button class="btn btn-outline" onclick="closePinModal()">إلغاء</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyCq_efe8LyQqxRjKDcUXsZJvTMjjMEkhsQ",
+      authDomain: "eslam-7157b.firebaseapp.com",
+      projectId: "eslam-7157b",
+      storageBucket: "eslam-7157b.firebasestorage.app",
+      messagingSenderId: "194643989719",
+      appId: "1:194643989719:web:c900733074640ed8044c92",
+      measurementId: "G-LQBT10KYG8"
+    };
+
+    const DEFAULT_SETTINGS = {
+      salonName: "صالون مراكش", salonSubtitle: "نظام تسجيل الحضور والانصراف",
+      checkInText: "تسجيل حضور", checkOutText: "تسجيل انصراف",
+      primaryColor: "#ec4899", secondaryColor: "#f472b6",
+      workHours: 10, testMode: false, adminPin: "1234", eslamPin: "eslam2026",
+      gpsEnabled: false, gpsLat: "", gpsLng: "", gpsRadius: 100,
+      layout: [
+        { id: "sec_attendance", type: "core", title: "تسجيل الحضور والانصراف", visible: true },
+        { id: "sec_finance", type: "core", title: "حسابي (السلف والخصومات والمكافآت)", visible: true }
+      ]
+    };
+
+    function shade(hex, pct) {
+      const c = hex.replace("#","");
+      if (c.length !== 6) return hex;
+      const num = parseInt(c, 16), a = Math.round(2.55 * pct);
+      const r = Math.min(255, Math.max(0, (num >> 16) + a));
+      const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00FF) + a));
+      const b = Math.min(255, Math.max(0, (num & 0x0000FF) + a));
+      return "#" + (0x1000000 + (r << 16) + (g << 8) + b).toString(16).slice(1);
+    }
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+
+    function ytId(url) {
+      const m = String(url || "").match(/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/);
+      return m ? m[1] : "";
+    }
+
+    function safeParse(k, fb) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } }
+
+    let state = {
+      settings: { ...DEFAULT_SETTINGS, ...safeParse("m_settings", {}) },
+      employees: safeParse("m_employees", [
+        { id: "101", name: "ميادة", code: "101", role: "مصففة شعر" },
+        { id: "102", name: "سارة", code: "102", role: "أخصائية بشرة" }
+      ]),
+      today: safeParse("m_today", {}),
+      transactions: safeParse("m_tx", []),
+      archive: safeParse("m_archive", [])
+    };
+    if (!Array.isArray(state.settings.layout) || !state.settings.layout.length) state.settings.layout = DEFAULT_SETTINGS.layout.map(x => ({...x}));
+    if (!Array.isArray(state.employees)) state.employees = [{ id: "101", name: "ميادة", code: "101", role: "مصففة شعر" }];
+
+    let selectedEmpId = localStorage.getItem("m_selected_emp") || "";
+    let currentPinTarget = "admin";
+    let db = null, useCloud = false;
+
+    function saveLocal() {
+      try {
+        localStorage.setItem("m_settings", JSON.stringify(state.settings));
+        localStorage.setItem("m_employees", JSON.stringify(state.employees));
+        localStorage.setItem("m_today", JSON.stringify(state.today));
+        localStorage.setItem("m_tx", JSON.stringify(state.transactions));
+        localStorage.setItem("m_archive", JSON.stringify(state.archive));
+      } catch {}
+    }
+
+    function setCloudStatus(ok) {
+      const b = document.getElementById("conn-badge");
+      if (!b) return;
+      b.className = ok ? "badge badge-cloud" : "badge badge-local";
+      b.textContent = ok ? "● متصل سحابياً - Firebase" : "● وضع محلي";
+    }
+
+    function syncDoc(col, docId, data) { saveLocal(); if (useCloud && db) db.collection(col).doc(docId).set(data).catch(() => setCloudStatus(false)); }
+    function deleteDoc(col, docId) { saveLocal(); if (useCloud && db) db.collection(col).doc(docId).delete().catch(() => {}); }
+    function showToast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.style.display = "block"; setTimeout(() => t.style.display = "none", 2600); }
+    function formatTime(ts) { return ts ? new Date(ts).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }) : "-"; }
+    function todayStr() { return new Date().toLocaleDateString("ar-EG"); }
+
+    function showView(name) {
+      ["home", "admin", "eslam"].forEach(v => document.getElementById("view-" + v).classList.toggle("hidden", v !== name));
+      document.getElementById("btn-open-admin").classList.toggle("hidden", name !== "home");
+      document.getElementById("btn-back-home").classList.toggle("hidden", name === "home");
+      if (name === "admin") renderAdmin();
+      if (name === "eslam") loadEslamForm();
+    }
+
+    function openPinModal(target) { currentPinTarget = target; document.getElementById("pin-modal-title").textContent = target === "admin" ? "دخول الإدارة" : "دخول لوحة تحكم إسلام"; document.getElementById("pin-input").value = ""; document.getElementById("pin-modal").classList.add("open"); }
+    function closePinModal() { document.getElementById("pin-modal").classList.remove("open"); }
+    function confirmPin() {
+      const val = document.getElementById("pin-input").value.trim();
+      const ok = val === (currentPinTarget === "admin" ? state.settings.adminPin : state.settings.eslamPin);
+      if (ok) { closePinModal(); showView(currentPinTarget); } else showToast("كلمة المرور غير صحيحة");
+    }
+
+    function switchAdminTab(tab, btn) { ["today","tx","employees","archive"].forEach(t => document.getElementById("admin-tab-"+t).classList.toggle("hidden", t!==tab)); btn.parentElement.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active")); btn.classList.add("active"); }
+    function switchEslamTab(tab, btn) { ["general","rules","builder","security"].forEach(t => document.getElementById("eslam-tab-"+t).classList.toggle("hidden", t!==tab)); btn.parentElement.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active")); btn.classList.add("active"); }
+
+    function applySettingsUI() {
+      const s = state.settings;
+      const prim = s.primaryColor || "#ec4899";
+      document.documentElement.style.setProperty("--primary", prim);
+      document.documentElement.style.setProperty("--primary-dark", shade(prim, -18));
+      document.documentElement.style.setProperty("--secondary", s.secondaryColor || "#f472b6");
+      document.getElementById("ui-salon-name").textContent = s.salonName;
+      document.getElementById("ui-salon-subtitle").textContent = s.salonSubtitle;
+    }
+
+    function getDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000, dLat = (lat2-lat1)*Math.PI/180, dLon = (lon2-lon1)*Math.PI/180;
+      const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    }
+
+    function checkGpsAllowed(cb) {
+      const s = state.settings;
+      if (!s.gpsEnabled || !s.gpsLat || !s.gpsLng) return cb(true);
+      if (!navigator.geolocation) { showToast("المتصفح لا يدعم GPS"); return cb(false); }
+      navigator.geolocation.getCurrentPosition(pos => {
+        const dist = getDistanceMeters(pos.coords.latitude, pos.coords.longitude, parseFloat(s.gpsLat), parseFloat(s.gpsLng));
+        cb(dist <= (parseFloat(s.gpsRadius) || 100) ? true : (showToast(`خارج نطاق الصالون (${Math.round(dist)}م)`), false));
+      }, () => (showToast("يرجى تفعيل GPS"), cb(false)));
+    }
+
+    function captureMyLocation() {
+      navigator.geolocation?.getCurrentPosition(pos => {
+        document.getElementById("cfg-gps-lat").value = pos.coords.latitude.toFixed(6);
+        document.getElementById("cfg-gps-lng").value = pos.coords.longitude.toFixed(6);
+        showToast("تم التقاط الموقع");
+      }, () => showToast("تعذر التقاط الموقع"));
+    }
+
+    function renderEmployeeSections() {
+      const box = document.getElementById("employee-sections-container");
+      box.innerHTML = "";
+      state.settings.layout.forEach(sec => {
+        if (!sec.visible) return;
+        const div = document.createElement("div");
+        if (sec.id === "sec_attendance") {
+          div.className = "card";
+          div.innerHTML = `<div class="card-title"><span>${esc(sec.title)}</span>${state.settings.gpsEnabled ? '<span class="badge badge-gps">GPS مفعل</span>' : ''}</div>
+            <div class="form-group"><label>اختر اسمك</label><select id="emp-select" onchange="selectEmp(this.value)"><option value="">-- اختر الموظف --</option>${state.employees.map(e => `<option value="${e.id}" ${e.id===selectedEmpId?"selected":""}>${esc(e.name)} (${esc(e.code)})</option>`).join("")}</select></div>
+            <div id="emp-action-area"></div>`;
+        } else if (sec.id === "sec_finance") {
+          div.className = "card";
+          div.innerHTML = `<div class="card-title">${esc(sec.title)}</div><div id="emp-finance-area"></div>`;
+        } else if (sec.type === "alert") {
+          div.className = "alert-box"; div.style.background = "var(--primary-light)"; div.style.color = "var(--primary-dark)";
+          div.innerHTML = `<strong>${esc(sec.title)}:</strong> ${esc(sec.content)}`;
+        } else if (sec.type === "card") {
+          div.className = "card"; div.innerHTML = `<div class="card-title">${esc(sec.title)}</div><p style="line-height:1.8;font-size:14px;">${esc(sec.content)}</p>`;
+        } else if (sec.type === "heading") {
+          div.innerHTML = `<h2 style="color:var(--primary-dark);font-size:20px;margin:6px 0 12px;">${esc(sec.title)}</h2>`;
+        } else if (sec.type === "paragraph") {
+          div.className = "card"; div.innerHTML = `<p style="line-height:1.9;font-size:14px;white-space:pre-line;">${esc(sec.content)}</p>`;
+        } else if (sec.type === "link") {
+          div.style.marginBottom = "14px";
+          div.innerHTML = `<a href="${esc(sec.url || "#")}" target="_blank" rel="noopener" class="btn btn-outline" style="width:100%;text-decoration:none;">${esc(sec.title)}</a>`;
+        } else if (sec.type === "image") {
+          div.className = "card"; div.style.padding = "0"; div.style.overflow = "hidden";
+          const cap = sec.title ? `<div class="card-title" style="padding:14px 14px 8px;">${esc(sec.title)}</div>` : "";
+          div.innerHTML = cap + `<img src="${esc(sec.url)}" alt="${esc(sec.title)}" style="width:100%;display:block;">`;
+        } else if (sec.type === "video") {
+          const yid = ytId(sec.url);
+          div.className = "card";
+          div.innerHTML = `<div class="card-title">${esc(sec.title)}</div>` + (yid
+            ? `<div style="position:relative;padding-bottom:56.25%;height:0;"><iframe src="https://www.youtube.com/embed/${yid}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;border-radius:12px;" allowfullscreen></iframe></div>`
+            : `<p style="color:var(--muted);font-size:13px;">ضع رابط يوتيوب صالح.</p>`);
+        } else if (sec.type === "contact") {
+          div.innerHTML = `<a href="${esc(sec.url || "#")}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px;text-decoration:none;color:var(--text);"><span style="font-size:22px;">${esc(sec.content || "🔗")}</span><div><b>${esc(sec.title)}</b><div style="font-size:12px;color:var(--muted);">${esc(sec.subtitle || "")}</div></div></a>`;
+        } else if (sec.type === "divider") {
+          div.innerHTML = `<hr style="border:none;border-top:2px dashed var(--border);margin:14px 0;">`;
+        }
+        box.appendChild(div);
+      });
+      updateEmployeeActionArea();
+    }
+
+    function selectEmp(id) { selectedEmpId = id; localStorage.setItem("m_selected_emp", id); updateEmployeeActionArea(); }
+
+    function updateEmployeeActionArea() {
+      const area = document.getElementById("emp-action-area"), fin = document.getElementById("emp-finance-area");
+      if (!area) return;
+      const emp = state.employees.find(e => e.id === selectedEmpId);
+      if (!emp) { area.innerHTML = `<div class="status-box">برجاء اختيار اسمك للبدء.</div>`; if (fin) fin.innerHTML = `<p style="color:var(--muted);font-size:13px;">اختر اسمك لعرض السلف والخصومات.</p>`; return; }
+      const rec = state.today[emp.id], reqMs = state.settings.testMode ? 5000 : (state.settings.workHours || 10)*3600000, now = Date.now();
+      let canIn = !rec, canOut = false, status = `<div class="status-box">لم تقم بتسجيل الحضور اليوم بعد.</div>`;
+      if (rec && rec.checkIn && !rec.checkOut) {
+        const elapsed = now - rec.checkIn, remain = reqMs - elapsed, pct = Math.min(100, Math.round((elapsed/reqMs)*100));
+        canOut = remain <= 0;
+        status = canOut ? `<div class="status-box" style="background:#ecfdf5;color:#059669;">يمكنك الآن تسجيل الانصراف.</div>` :
+          `<div class="progress-wrap"><div class="progress-bar" style="width:${pct}%"></div></div><div class="status-box">حضرت ${formatTime(rec.checkIn)} • المتبقي: <b>${Math.floor(remain/3600000)}:${String(Math.floor((remain%3600000)/60000)).padStart(2,"0")}:${String(Math.floor((remain%60000)/1000)).padStart(2,"0")}</b></div>`;
+      } else if (rec && rec.checkOut) {
+        status = `<div class="status-box">حضور ${formatTime(rec.checkIn)} • انصراف ${formatTime(rec.checkOut)}</div>`;
+      }
+      area.innerHTML = `<div class="action-btns"><button class="btn btn-primary big-btn" ${canIn?"":"disabled"} onclick="handleCheckIn('${emp.id}')">${state.settings.checkInText}</button><button class="btn btn-success big-btn" ${canOut?"":"disabled"} onclick="handleCheckOut('${emp.id}')">${state.settings.checkOutText}</button></div>${status}`;
+      if (fin) {
+        const my = state.transactions.filter(t => t.empId === emp.id);
+        const sum = tp => my.filter(t => t.type===tp).reduce((a,b)=>a+(parseFloat(b.amount)||0),0);
+        fin.innerHTML = `<div class="grid-3" style="margin-bottom:10px;"><div class="stat-card"><div class="stat-num tx-bonus">${sum("bonus")}</div><div class="stat-label">مكافآت</div></div><div class="stat-card"><div class="stat-num tx-deduction">${sum("deduction")}</div><div class="stat-label">خصومات</div></div><div class="stat-card"><div class="stat-num tx-advance">${sum("advance")}</div><div class="stat-label">سلف</div></div></div>`;
+      }
+    }
+
+    function handleCheckIn(empId) { checkGpsAllowed(ok => { if (!ok) return; const emp = state.employees.find(e=>e.id===empId); const rec = { empId, name:emp.name, code:emp.code, checkIn:Date.now(), checkOut:null }; state.today[empId]=rec; syncDoc("marrakesh_today",empId,rec); renderAll(); }); }
+    function handleCheckOut(empId) { checkGpsAllowed(ok => { if (!ok) return; const rec = state.today[empId]; if (!rec) return; rec.checkOut=Date.now(); syncDoc("marrakesh_today",empId,rec); renderAll(); }); }
+
+    function renderAdmin() {
+      document.getElementById("today-date-label").textContent = todayStr();
+      const recs = Object.values(state.today);
+      document.getElementById("stat-total-emp").textContent = state.employees.length;
+      document.getElementById("stat-present").textContent = recs.filter(r=>r.checkIn&&!r.checkOut).length;
+      document.getElementById("stat-done").textContent = recs.filter(r=>r.checkOut).length;
+      document.getElementById("today-tbody").innerHTML = state.employees.map(e => { const r = state.today[e.id]; return `<tr><td><b>${esc(e.name)}</b></td><td>${esc(e.code)}</td><td>${r?formatTime(r.checkIn):"-"}</td><td>${r&&r.checkOut?formatTime(r.checkOut):"-"}</td><td>${!r?"غائب":(!r.checkOut?"حاضر":"انصرف")}</td><td><button class="btn btn-outline btn-sm" onclick="quickTx('${e.id}')">خصم/سلفة</button></td></tr>`; }).join("");
+      document.getElementById("emp-tbody").innerHTML = state.employees.map(e => `<tr><td>${esc(e.code)}</td><td>${esc(e.name)}</td><td>${esc(e.role)||"-"}</td><td><button class="btn btn-danger btn-sm" onclick="deleteEmployee('${e.id}')">حذف</button></td></tr>`).join("");
+      document.getElementById("tx-emp").innerHTML = state.employees.map(e => `<option value="${e.id}">${e.name}</option>`).join("");
+      document.getElementById("tx-tbody").innerHTML = state.transactions.map(t => `<tr><td>${t.date}</td><td>${esc(t.empName)}</td><td class="tx-${t.type}">${t.type}</td><td>${esc(t.amount)}</td><td>${esc(t.note)||"-"}</td><td><button class="btn btn-danger btn-sm" onclick="deleteTx('${t.id}')">حذف</button></td></tr>`).join("");
+      renderArchive();
+    }
+
+    function quickTx(empId) { switchAdminTab("tx", document.querySelectorAll("#view-admin .tab-btn")[1]); document.getElementById("tx-emp").value = empId; }
+    function addEmployee() { const name = document.getElementById("new-emp-name").value.trim(), code = document.getElementById("new-emp-code").value.trim(), role = document.getElementById("new-emp-role").value.trim(); if (!name||!code) return; const emp = { id:code, name, code, role }; state.employees.push(emp); syncDoc("marrakesh_employees", code, emp); renderAll(); }
+    function deleteEmployee(id) { state.employees = state.employees.filter(e=>e.id!==id); deleteDoc("marrakesh_employees", id); renderAll(); }
+    function addTransaction() { const empId = document.getElementById("tx-emp").value, emp = state.employees.find(e=>e.id===empId), type = document.getElementById("tx-type").value, amount = parseFloat(document.getElementById("tx-amount").value), note = document.getElementById("tx-note").value.trim(); if (!emp||!amount) return; const id = "tx_"+Date.now(), tx = { id, empId, empName:emp.name, type, amount, note, date:todayStr(), ts:Date.now() }; state.transactions.unshift(tx); syncDoc("marrakesh_tx", id, tx); renderAll(); }
+    function deleteTx(id) { state.transactions = state.transactions.filter(t=>t.id!==id); deleteDoc("marrakesh_tx", id); renderAll(); }
+    function resetDayAndArchive() {
+      const recs = Object.values(state.today);
+      const txs = state.transactions.slice();
+      if (recs.length || txs.length) {
+        const id = "arch_"+Date.now(), entry = { id, date:todayStr(), ts:Date.now(), records:recs, transactions:txs };
+        state.archive.unshift(entry); syncDoc("marrakesh_archive", id, entry);
+      }
+      Object.keys(state.today).forEach(k=>deleteDoc("marrakesh_today",k));
+      state.today = {};
+      state.transactions.forEach(t=>deleteDoc("marrakesh_tx", t.id));
+      state.transactions = [];
+      saveLocal(); renderAll();
+    }
+    function renderArchive() {
+      const q = (document.getElementById("archive-search")?.value || "").trim().toLowerCase();
+      document.getElementById("archive-list").innerHTML = state.archive
+        .filter(a => !q || String(a.date).toLowerCase().includes(q))
+        .map(a => {
+          const recs = Array.isArray(a.records) ? a.records.length : 0;
+          const txs = Array.isArray(a.transactions) ? a.transactions.length : 0;
+          return `<div class="card" style="background:var(--primary-light);"><b>${esc(a.date)}</b> — حضور: ${recs} • حركات مالية: ${txs}</div>`;
+        }).join("");
+    }
+
+    function loadEslamForm() {
+      const s = state.settings;
+      ["name","subtitle","checkin-text","checkout-text","primary","secondary","hours","test-mode","gps-enabled","gps-lat","gps-lng","gps-radius","admin-pin","eslam-pin"].forEach(k => {
+        const map = { "checkin-text":"checkInText","checkout-text":"checkOutText","primary":"primaryColor","secondary":"secondaryColor","hours":"workHours","test-mode":"testMode","gps-enabled":"gpsEnabled","gps-lat":"gpsLat","gps-lng":"gpsLng","gps-radius":"gpsRadius","admin-pin":"adminPin","eslam-pin":"eslamPin","name":"salonName","subtitle":"salonSubtitle" };
+        document.getElementById("cfg-"+k).value = s[map[k]] ?? "";
+      });
+      renderBuilderList();
+      toggleBlockFields();
+    }
+
+    function saveSettings() {
+      const s = state.settings;
+      s.salonName = document.getElementById("cfg-name").value.trim() || "صالون مراكش";
+      s.salonSubtitle = document.getElementById("cfg-subtitle").value.trim();
+      s.checkInText = document.getElementById("cfg-checkin-text").value.trim() || "تسجيل حضور";
+      s.checkOutText = document.getElementById("cfg-checkout-text").value.trim() || "تسجيل انصراف";
+      s.primaryColor = document.getElementById("cfg-primary").value;
+      s.secondaryColor = document.getElementById("cfg-secondary").value;
+      s.workHours = parseFloat(document.getElementById("cfg-hours").value) || 10;
+      s.testMode = document.getElementById("cfg-test-mode").value === "true";
+      s.gpsEnabled = document.getElementById("cfg-gps-enabled").value === "true";
+      s.gpsLat = document.getElementById("cfg-gps-lat").value.trim();
+      s.gpsLng = document.getElementById("cfg-gps-lng").value.trim();
+      s.gpsRadius = parseFloat(document.getElementById("cfg-gps-radius").value) || 100;
+      s.adminPin = document.getElementById("cfg-admin-pin").value.trim() || "1234";
+      s.eslamPin = document.getElementById("cfg-eslam-pin").value.trim() || "eslam2026";
+      syncDoc("marrakesh_settings", "main", s); renderAll(); showToast("تم الحفظ");
+    }
+
+    function renderBuilderList() {
+      const labels = { alert:"تنبيه", card:"بطاقة", heading:"عنوان", paragraph:"فقرة", link:"زر", image:"صورة", video:"فيديو", contact:"تواصل", divider:"فاصل", core:"أساسي" };
+      document.getElementById("builder-sections-list").innerHTML = state.settings.layout.map((sec, idx) =>
+        `<div class="section-row"><div><strong>${esc(sec.title)}</strong> <span style="font-size:11px;color:var(--muted);">(${labels[sec.type]||esc(sec.type)})</span></div><div style="display:flex;gap:4px;flex-wrap:wrap;"><button class="btn btn-outline btn-sm" onclick="editBlock(${idx})">تعديل</button><button class="btn btn-outline btn-sm" onclick="moveSection(${idx},-1)">↑</button><button class="btn btn-outline btn-sm" onclick="moveSection(${idx},1)">↓</button><button class="btn ${sec.visible?'btn-success':'btn-warning'} btn-sm" onclick="toggleSection(${idx})">${sec.visible?'ظاهر':'مخفي'}</button>${sec.type!=='core'?`<button class="btn btn-danger btn-sm" onclick="deleteSection(${idx})">حذف</button>`:''}</div></div>`
+      ).join("");
+    }
+
+    function toggleBlockFields() {
+      const t = document.getElementById("new-block-type").value;
+      const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? "block" : "none"; };
+      show("fld-title", t !== "divider");
+      show("fld-content", ["alert","card","paragraph","contact"].includes(t));
+      show("fld-url", ["link","image","video","contact"].includes(t));
+      show("fld-sub", t === "contact");
+    }
+
+    function resetBlockForm() {
+      document.getElementById("edit-block-id").value = "";
+      document.getElementById("new-block-type").value = "alert";
+      document.getElementById("new-block-type").disabled = false;
+      ["new-block-title","new-block-content","new-block-url","new-block-sub"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+      document.getElementById("block-form-title").textContent = "إضافة عنصر جديد لصفحة الموظفين";
+      toggleBlockFields();
+    }
+
+    function editBlock(i) {
+      const sec = state.settings.layout[i]; if (!sec) return;
+      document.getElementById("edit-block-id").value = sec.id;
+      document.getElementById("new-block-type").value = sec.type === "core" ? "card" : sec.type;
+      document.getElementById("new-block-type").disabled = (sec.type === "core");
+      document.getElementById("new-block-title").value = sec.title || "";
+      document.getElementById("new-block-content").value = sec.content || "";
+      document.getElementById("new-block-url").value = sec.url || "";
+      document.getElementById("new-block-sub").value = sec.subtitle || "";
+      document.getElementById("block-form-title").textContent = "تعديل: " + (sec.title || "");
+      toggleBlockFields();
+    }
+
+    function saveBlock() {
+      const editId = document.getElementById("edit-block-id").value;
+      const type = document.getElementById("new-block-type").value;
+      const title = document.getElementById("new-block-title").value.trim();
+      const content = document.getElementById("new-block-content").value.trim();
+      const url = document.getElementById("new-block-url").value.trim();
+      const subtitle = document.getElementById("new-block-sub").value.trim();
+      if (type !== "divider" && !title && !content) { showToast("اكتب عنوان أو محتوى"); return; }
+      if (editId) {
+        const sec = state.settings.layout.find(x => x.id === editId);
+        if (sec) { sec.title = title; if (sec.type !== "core") { sec.content = content; sec.url = url; sec.subtitle = subtitle; } }
+      } else {
+        state.settings.layout.push({ id: "blk_" + Date.now(), type, title, content, url, subtitle, visible: true });
+      }
+      syncDoc("marrakesh_settings", "main", state.settings);
+      resetBlockForm();
+      renderAll();
+      showToast("تم الحفظ");
+    }
+    function moveSection(i,d){ const a=state.settings.layout, t=i+d; if(t<0||t>=a.length)return; [a[i],a[t]]=[a[t],a[i]]; syncDoc("marrakesh_settings","main",state.settings); renderAll(); }
+    function toggleSection(i){ state.settings.layout[i].visible=!state.settings.layout[i].visible; syncDoc("marrakesh_settings","main",state.settings); renderAll(); }
+    function deleteSection(i){ state.settings.layout.splice(i,1); syncDoc("marrakesh_settings","main",state.settings); renderAll(); }
+    function exportBackup(){ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"})); a.download="marrakesh-backup.json"; a.click(); }
+    function importBackup(e){ const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=ev=>{ try{ const d=JSON.parse(ev.target.result); if(d.settings){state=d;saveLocal();renderAll();} }catch{} }; r.readAsText(f); }
+
+    function renderAll() { applySettingsUI(); renderEmployeeSections(); if (!document.getElementById("view-admin").classList.contains("hidden")) renderAdmin(); if (!document.getElementById("view-eslam").classList.contains("hidden")) renderBuilderList(); }
+
+    function initFirebase() {
+      try {
+        if (typeof firebase === "undefined") return;
+        firebase.initializeApp(firebaseConfig);
+        db = firebase.firestore();
+        useCloud = true;
+        db.collection("marrakesh_settings").doc("main").onSnapshot(doc => { setCloudStatus(true); if (doc.exists) { state.settings = { ...DEFAULT_SETTINGS, ...doc.data() }; if (!Array.isArray(state.settings.layout)||!state.settings.layout.length) state.settings.layout = DEFAULT_SETTINGS.layout.map(x=>({...x})); saveLocal(); renderAll(); } }, () => setCloudStatus(false));
+        db.collection("marrakesh_employees").onSnapshot(snap => { state.employees = snap.docs.map(d=>d.data()); saveLocal(); renderAll(); });
+        db.collection("marrakesh_today").onSnapshot(snap => { const o={}; snap.docs.forEach(d=>o[d.id]=d.data()); state.today=o; saveLocal(); renderAll(); });
+        db.collection("marrakesh_tx").onSnapshot(snap => { state.transactions=snap.docs.map(d=>d.data()).sort((a,b)=>(b.ts||0)-(a.ts||0)); saveLocal(); renderAll(); });
+        db.collection("marrakesh_archive").onSnapshot(snap => { state.archive=snap.docs.map(d=>d.data()).sort((a,b)=>(b.ts||0)-(a.ts||0)); saveLocal(); renderArchive(); });
+      } catch { setCloudStatus(false); }
+    }
+
+    renderAll();
+    initFirebase();
+    setInterval(updateEmployeeActionArea, 1000);
+  </script>
+</body>
+</html>
